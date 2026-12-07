@@ -21,6 +21,7 @@ import { Badge } from '../ui/badge'
 import { Input } from '../ui/input'
 import { FilterDropdown } from '../shared/FilterDropdown'
 import { cn, formatMinguoDate, formatDate, ensureDate } from '@/lib/utils'
+import { calculateCustomerHistoricalSessions } from '@/lib/sessionUtils'
 
 export function CustomerTable({ 
   customers,
@@ -219,45 +220,8 @@ export function CustomerTable({
   }, [contracts, checkIsMember])
 
   const getCustomerHistoricalSessions = useCallback((c: Customer) => {
-    let systemSessions: number
-    if (lessons && lessons.length > 0) {
-      const custLessons = lessons.filter(
-        l => (l.customerId === c.id || (l.attendingCustomerIds && l.attendingCustomerIds.includes(c.id))) && (l.sessionDate || l.date)
-      )
-      systemSessions = custLessons.reduce((sum, l) => {
-        const attendeeCount = Array.isArray(l.attendingCustomerIds) && l.attendingCustomerIds.length > 0 ? l.attendingCustomerIds.length : 1
-        if (Array.isArray(l.deductions) && l.deductions.length > 0) {
-          const custDed = l.deductions.find((d: any) => d.customerId === c.id)
-          if (custDed) {
-            const amt = typeof custDed.sessionAmount === 'number' ? custDed.sessionAmount : (typeof custDed.amount === 'number' ? custDed.amount : 0)
-            if (amt > 0) {
-              if (attendeeCount > 1 && amt === l.sessionAmount && l.sessionAmount > 1) {
-                return sum + Math.max(1, Math.round(l.sessionAmount / attendeeCount))
-              }
-              return sum + amt
-            }
-          }
-        }
-        if (attendeeCount > 1 && typeof l.sessionAmount === 'number' && l.sessionAmount > 1) {
-          return sum + Math.max(1, Math.round(l.sessionAmount / attendeeCount))
-        }
-        return sum + Number(l.sessionAmount || 1)
-      }, 0)
-    } else {
-      const custContracts = contracts.filter(con => checkIsMember(con, c.id))
-      systemSessions = custContracts.reduce((sum, con) => {
-        if (con.contractType === 'group' && con.groupMemberQuotas?.[c.id]) {
-          const q = con.groupMemberQuotas[c.id]
-          const used = Math.max(0, (q.totalSessions || 0) - (q.remainingSessions || 0))
-          return sum + used
-        }
-        const used = Math.max(0, (con.totalSessions || 0) - (con.remainingSessions || 0))
-        return sum + used
-      }, 0)
-    }
-
-    return systemSessions + Number(c.historicalSessions || 0)
-  }, [lessons, contracts, checkIsMember])
+    return calculateCustomerHistoricalSessions(c, lessons, contracts)
+  }, [lessons, contracts])
 
   const processedCustomers = useMemo(() => {
     // 1. Search text filter

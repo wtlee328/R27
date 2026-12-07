@@ -9,9 +9,10 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
 import { format } from 'date-fns'
 import { cn, formatMinguoDate, formatDate, ensureDate } from '@/lib/utils'
+import { calculateCustomerHistoricalSessions } from '@/lib/sessionUtils'
 import { Timestamp, doc, getDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
-import type { Customer, Contract } from '../../types'
+import type { Customer, Contract, LessonRecord } from '../../types'
 import { 
   RiGroupLine, 
   RiTeamLine,
@@ -41,6 +42,7 @@ interface CustomerDetailsModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   customer: Customer | null
+  lessons?: LessonRecord[]
   onEditProfile: (customer: Customer) => void
   onCreateContract: (customer: Customer) => void
   onViewContract: (customer: Customer, contract: Contract) => void
@@ -51,6 +53,7 @@ export function CustomerDetailsModal({
   open,
   onOpenChange,
   customer,
+  lessons,
   onEditProfile,
   onCreateContract,
   onViewContract,
@@ -452,17 +455,7 @@ export function CustomerDetailsModal({
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-stone-400 font-semibold shrink-0">歷史總堂</span>
                       <span className="text-stone-800 font-black tabular-nums">
-                        {(() => {
-                          const custContracts = contracts.filter(con => checkIsMember(con, customer.id))
-                          const systemUsed = custContracts.reduce((sum, con) => {
-                            if (con.contractType === 'group' && con.groupMemberQuotas?.[customer.id]) {
-                              const q = con.groupMemberQuotas[customer.id]
-                              return sum + Math.max(0, (q.totalSessions || 0) - (q.remainingSessions || 0))
-                            }
-                            return sum + Math.max(0, (con.totalSessions || 0) - (con.remainingSessions || 0))
-                          }, 0)
-                          return systemUsed + Number(customer.historicalSessions || 0)
-                        })()} 堂
+                        {calculateCustomerHistoricalSessions(customer, lessons, contracts)} 堂
                       </span>
                     </div>
                   </div>

@@ -590,6 +590,7 @@ export default function TrainerCustomersPage() {
         open={isDetailOpen}
         onOpenChange={setIsDetailOpen}
         customer={selectedCustomer}
+        lessons={lessons}
         onEditProfile={handleOpenEditProfile}
         onCreateContract={handleOpenRenewal}
         onViewContract={handleViewContract}

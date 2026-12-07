@@ -30,6 +30,7 @@ import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { cn } from '@/lib/utils'
+import { calculateCustomerLessonSessions } from '@/lib/sessionUtils'
 import { ChannelDonutChart } from '../components/analytics/ChannelDonutChart'
 import {
   Table,
@@ -543,25 +544,8 @@ export default function AnalyticsPage() {
         ? Math.floor((now.getTime() - lastLessonDate.getTime()) / (1000 * 60 * 60 * 24))
         : 999
 
-      const totalLessonsCount = custLessons.reduce((sum, l) => {
-        const attendeeCount = Array.isArray(l.attendingCustomerIds) && l.attendingCustomerIds.length > 0 ? l.attendingCustomerIds.length : 1
-        if (Array.isArray(l.deductions) && l.deductions.length > 0) {
-          const custDed = l.deductions.find((d: any) => d.customerId === cust.id)
-          if (custDed) {
-            const amt = typeof custDed.sessionAmount === 'number' ? custDed.sessionAmount : (typeof custDed.amount === 'number' ? custDed.amount : 0)
-            if (amt > 0) {
-              if (attendeeCount > 1 && amt === l.sessionAmount && l.sessionAmount > 1) {
-                return sum + Math.max(1, Math.round(l.sessionAmount / attendeeCount))
-              }
-              return sum + amt
-            }
-          }
-        }
-        if (attendeeCount > 1 && typeof l.sessionAmount === 'number' && l.sessionAmount > 1) {
-          return sum + Math.max(1, Math.round(l.sessionAmount / attendeeCount))
-        }
-        return sum + Number(l.sessionAmount || 1)
-      }, 0) + Number(cust.historicalSessions || 0)
+      const totalLessonsCount =
+        calculateCustomerLessonSessions(cust.id, custLessons) + Number(cust.historicalSessions || 0)
 
       // Dynamic weekly frequency: total recorded lessons / weeks since first lesson to today
       let frequency = 0
