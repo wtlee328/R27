@@ -116,14 +116,14 @@ export function CustomerDetailsModal({
   const getCustomerRemainingSessionsInContract = (con: Contract, customerId: string) => {
     if (con.contractType === 'group' && con.groupMemberQuotas?.[customerId]) {
       const quota = con.groupMemberQuotas[customerId]
-      if (typeof quota === 'object' && quota !== null && typeof quota.remainingSessions === 'number') {
-        return quota.remainingSessions
+      if (typeof quota === 'object' && quota !== null && quota.remainingSessions !== undefined && quota.remainingSessions !== null) {
+        return Number(quota.remainingSessions) || 0
       }
-      if (typeof quota === 'number') {
-        return quota
+      if (typeof quota === 'number' || typeof quota === 'string') {
+        return Number(quota) || 0
       }
     }
-    return con.remainingSessions || 0
+    return Number(con.remainingSessions) || 0
   }
 
   const checkIsMember = (con: Contract, customerId: string) => {
@@ -280,36 +280,36 @@ export function CustomerDetailsModal({
                 const activePartnerName = activePartnerId ? partnerNames[activePartnerId] : null
                 const isUnsigned = !activeContract.signatureDataUrl || (isDual && !activeContract.secondarySignatureDataUrl)
                 
-                let myRemaining = activeContract.remainingSessions || 0
-                let myTotal = activeContract.totalSessions || 0
+                let myRemaining = Number(activeContract.remainingSessions) || 0
+                let myTotal = Number(activeContract.totalSessions) || 0
                 if (isGroup && activeContract.groupMemberQuotas && activeContract.groupMemberQuotas[customer.id]) {
                   const q = activeContract.groupMemberQuotas[customer.id]
                   if (typeof q === 'object' && q !== null) {
-                    myRemaining = typeof q.remainingSessions === 'number' ? q.remainingSessions : myRemaining
-                    myTotal = typeof q.totalSessions === 'number' ? q.totalSessions : myTotal
-                  } else if (typeof q === 'number') {
-                    myRemaining = q
-                    myTotal = q
+                    myRemaining = q.remainingSessions !== undefined && q.remainingSessions !== null ? (Number(q.remainingSessions) || 0) : myRemaining
+                    myTotal = q.totalSessions !== undefined && q.totalSessions !== null ? (Number(q.totalSessions) || 0) : myTotal
+                  } else if (typeof q === 'number' || typeof q === 'string') {
+                    myRemaining = Number(q) || 0
+                    myTotal = Number(q) || 0
                   }
                 }
 
                 if (hasMultiple && ongoingContracts.length > 0) {
                   const multiSum = ongoingContracts.reduce((acc, con) => {
-                    let rem = con.remainingSessions || 0
-                    let tot = con.totalSessions || 0
+                    let rem = Number(con.remainingSessions) || 0
+                    let tot = Number(con.totalSessions) || 0
                     if (con.contractType === 'group' && con.groupMemberQuotas && con.groupMemberQuotas[customer.id]) {
                       const q = con.groupMemberQuotas[customer.id]
                       if (typeof q === 'object' && q !== null) {
-                        rem = typeof q.remainingSessions === 'number' ? q.remainingSessions : rem
-                        tot = typeof q.totalSessions === 'number' ? q.totalSessions : tot
-                      } else if (typeof q === 'number') {
-                        rem = q
-                        tot = q
+                        rem = q.remainingSessions !== undefined && q.remainingSessions !== null ? (Number(q.remainingSessions) || 0) : rem
+                        tot = q.totalSessions !== undefined && q.totalSessions !== null ? (Number(q.totalSessions) || 0) : tot
+                      } else if (typeof q === 'number' || typeof q === 'string') {
+                        rem = Number(q) || 0
+                        tot = Number(q) || 0
                       }
                     }
                     return {
-                      remaining: acc.remaining + (isNaN(rem) ? 0 : rem),
-                      total: acc.total + (isNaN(tot) ? 0 : tot)
+                      remaining: acc.remaining + (Number.isFinite(rem) ? rem : 0),
+                      total: acc.total + (Number.isFinite(tot) ? tot : 0)
                     }
                   }, { remaining: 0, total: 0 })
 

@@ -1261,9 +1261,9 @@ export function ContractFormModal({
                             if (isGroup) {
                               const pricePerSession = selectedContract.pricePerSession || (selectedContract.totalSessions > 0 ? Math.round((selectedContract.totalAmount || 0) / selectedContract.totalSessions) : 0)
                               const addedAmount = Math.round(joiningStudentSessions * pricePerSession)
-                              const newTotalSessions = selectedContract.totalSessions + joiningStudentSessions
-                              const newRemainingSessions = selectedContract.remainingSessions + joiningStudentSessions
-                              const newTotalAmount = (selectedContract.totalAmount || 0) + addedAmount
+                              const newTotalSessions = (Number(selectedContract.totalSessions) || 0) + (Number(joiningStudentSessions) || 0)
+                              const newRemainingSessions = (Number(selectedContract.remainingSessions) || 0) + (Number(joiningStudentSessions) || 0)
+                              const newTotalAmount = (Number(selectedContract.totalAmount) || 0) + addedAmount
 
                               return (
                                 <div className="mt-4 p-4 bg-emerald-50/80 rounded-2xl border border-emerald-200 space-y-3 text-xs text-stone-700 shadow-xs animate-in fade-in duration-300">
