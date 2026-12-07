@@ -749,8 +749,8 @@ export function TrainerDetailsModal({
               ) : (
                 trainerStudents.map((s) => {
                   const studentContracts = getStudentContracts(s.id)
-                  const activeContracts = studentContracts.filter(c => c.status === 'active' || c.remainingSessions > 0)
-                  const totalRemaining = activeContracts.reduce((sum, c) => sum + c.remainingSessions, 0)
+                  const activeContracts = studentContracts.filter(c => c.status === 'active' || Number(c.remainingSessions || 0) > 0)
+                  const totalRemaining = activeContracts.reduce((sum, c) => sum + (Number(c.remainingSessions) || 0), 0)
 
                   const studentCumSessions = calculateCustomerLessonSessions(s.id, records)
 

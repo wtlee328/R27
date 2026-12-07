@@ -120,11 +120,13 @@ export function BalanceSheetTable({
     let remainingSessionsTotal = 0
     let activeContractCount = 0
     ;(contracts || []).forEach((c) => {
-      if (c.remainingSessions > 0 && c.totalSessions > 0) {
-        const avgPrice = (c.totalAmount || 0) / c.totalSessions
-        const unearned = c.remainingSessions * avgPrice
+      const rem = Number(c.remainingSessions) || 0
+      const tot = Number(c.totalSessions) || 0
+      if (rem > 0 && tot > 0) {
+        const avgPrice = (Number(c.totalAmount) || 0) / tot
+        const unearned = rem * avgPrice
         unearnedTotal += unearned
-        remainingSessionsTotal += c.remainingSessions
+        remainingSessionsTotal += rem
         activeContractCount += 1
       }
     })
