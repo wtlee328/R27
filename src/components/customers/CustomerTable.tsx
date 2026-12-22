@@ -22,6 +22,7 @@ import { Input } from '../ui/input'
 import { FilterDropdown } from '../shared/FilterDropdown'
 import { cn, formatMinguoDate, formatDate, ensureDate } from '@/lib/utils'
 import { calculateCustomerHistoricalSessions } from '@/lib/sessionUtils'
+import { getTrainerStudentIds } from '@/lib/trainerUtils'
 
 export function CustomerTable({ 
   customers,
@@ -230,26 +231,10 @@ export function CustomerTable({
       c.phone.includes(searchTerm)
     )
 
-    // 2. Trainer filter (Contract-driven)
+    // 2. Trainer filter (strictly active contract studentTrainers; fallback to customer.trainerId only when no active contract)
     if (trainers && selectedTrainerId !== 'all') {
-      result = result.filter(c => {
-        const hasContractWithTrainer = contracts.some(con => {
-          const isMember = checkIsMember(con, c.id)
-          if (!isMember) return false
-          if (con.studentTrainers?.[c.id]) {
-            return con.studentTrainers[c.id] === selectedTrainerId
-          }
-          if (con.contractType === 'dual') {
-            const isPrimary = c.id === (con.customerId || con.primaryCustomerId)
-            if (!isPrimary && con.secondaryTrainerId) {
-              return con.secondaryTrainerId === selectedTrainerId
-            }
-            return con.trainerId === selectedTrainerId || con.secondaryTrainerId === selectedTrainerId
-          }
-          return con.trainerId === selectedTrainerId || con.secondaryTrainerId === selectedTrainerId
-        })
-        return hasContractWithTrainer || c.trainerId === selectedTrainerId
-      })
+      const assignedIds = getTrainerStudentIds(selectedTrainerId, customers, contracts)
+      result = result.filter(c => assignedIds.has(c.id))
     }
 
     // 3. Contract category filter
