@@ -472,6 +472,7 @@ export default function LessonsPage() {
         onSubmit={handleWizardSubmit}
         initialData={editingRecord}
         trainerId={editingRecord ? undefined : (selectedTrainerId || undefined)}
+        existingRecords={records}
       />
 
       <TrainerOnboardModal
