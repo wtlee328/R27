@@ -16,6 +16,7 @@ import { useLessonRecords } from '@/hooks/useLessonRecords'
 import { useAuthStore } from '@/stores/authStore'
 import { useTrainerProfileStore } from '@/stores/trainerProfileStore'
 import { ensureDate, cn } from '@/lib/utils'
+import { getTrainerStudentIds, isTrainerAssignedToContract } from '@/lib/trainerUtils'
 import type { CombinedCustomerContractValues, ContractFormValues } from '@/lib/validators'
 import type { Customer, Contract } from '@/types'
 
@@ -37,52 +38,17 @@ export default function TrainerCustomersPage() {
     refresh
   } = useCustomers()
 
-  // Filter customers that belong to current trainer (Contract-driven: any contract where current trainer is assigned, regardless of remaining sessions)
+  // Filter customers that belong to current trainer (active contracts only; fallback to customer.trainerId only when no active contract)
   const myCustomers = useMemo(() => {
     if (!currentTrainerId) return customers
-    return customers.filter(cust => {
-      // 1. Has any contract (active, expiring, expired, completed) where current trainer is assigned
-      const hasContract = contracts.some(con => {
-        const isMember = con.customerId === cust.id ||
-          con.primaryCustomerId === cust.id ||
-          con.sharedWithCustomerId === cust.id ||
-          con.partnerId === cust.id ||
-          (Array.isArray(con.customerIds) && con.customerIds.includes(cust.id))
-        if (!isMember) return false
-
-        // Check if designated in studentTrainers
-        if (con.studentTrainers?.[cust.id]) {
-          return con.studentTrainers[cust.id] === currentTrainerId
-        }
-
-        // For dual contracts: check primary trainer or secondary trainer
-        if (con.contractType === 'dual') {
-          const isPrimary = cust.id === (con.customerId || con.primaryCustomerId)
-          if (!isPrimary && con.secondaryTrainerId) {
-            return con.secondaryTrainerId === currentTrainerId
-          }
-          return con.trainerId === currentTrainerId || con.secondaryTrainerId === currentTrainerId
-        }
-
-        // General contract
-        return con.trainerId === currentTrainerId || con.secondaryTrainerId === currentTrainerId
-      })
-
-      if (hasContract) return true
-
-      // Fallback for uncontracted customers who were assigned to this trainer
-      return cust.trainerId === currentTrainerId
-    })
+    const studentIdSet = getTrainerStudentIds(currentTrainerId, customers, contracts)
+    return customers.filter(cust => studentIdSet.has(cust.id))
   }, [customers, contracts, currentTrainerId])
 
-  // Filter contracts relevant to current trainer
+  // Filter contracts relevant to current trainer (strictly per-member assigned trainer)
   const myContracts = useMemo(() => {
     if (!currentTrainerId) return contracts
-    return contracts.filter(con =>
-      con.trainerId === currentTrainerId ||
-      con.secondaryTrainerId === currentTrainerId ||
-      (con.studentTrainers && Object.values(con.studentTrainers).includes(currentTrainerId))
-    )
+    return contracts.filter(con => isTrainerAssignedToContract(con, currentTrainerId))
   }, [contracts, currentTrainerId])
 
   // Metrics for current trainer

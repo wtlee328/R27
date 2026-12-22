@@ -31,6 +31,7 @@ import type { LessonRecordFormValues, TrainerFormValues } from '../lib/validator
 import type { LessonRecord } from '../types'
 import { format } from 'date-fns'
 import { cn, ensureDate } from '@/lib/utils'
+import { getTrainerStudentIds, isTrainerAssignedToContract } from '@/lib/trainerUtils'
 import { Input } from '../components/ui/input'
 import { 
   Dialog, 
@@ -104,35 +105,11 @@ export default function LessonsPage() {
   // Dynamic metrics per trainer based on the selectedMonth
   const trainersWithDynamicMetrics = useMemo(() => {
     return (trainers || []).map((t) => {
-      // Find all contracts where this trainer is assigned (primary, secondary, or designated in studentTrainers)
-      const trainerContracts = (contracts || []).filter(c =>
-        c.trainerId === t.id ||
-        c.secondaryTrainerId === t.id ||
-        (c.studentTrainers && Object.values(c.studentTrainers).includes(t.id))
-      )
+      // Find all contracts where this trainer is assigned to at least one member
+      const trainerContracts = (contracts || []).filter(c => isTrainerAssignedToContract(c, t.id))
 
-      // Collect all unique student IDs across these contracts
-      const assignedCustomerIds = new Set<string>()
-      trainerContracts.forEach(con => {
-        const memberIds = con.customerIds && con.customerIds.length > 0
-          ? con.customerIds
-          : [con.customerId, con.primaryCustomerId, con.sharedWithCustomerId, con.partnerId].filter(Boolean) as string[]
-
-        memberIds.forEach(mId => {
-          const designatedTrainer = con.studentTrainers?.[mId] ||
-            (con.contractType === 'dual' && mId !== (con.customerId || con.primaryCustomerId) && con.secondaryTrainerId
-              ? con.secondaryTrainerId
-              : con.trainerId)
-          if (designatedTrainer === t.id || con.trainerId === t.id || con.secondaryTrainerId === t.id) {
-            assignedCustomerIds.add(mId)
-          }
-        })
-      })
-
-      // Also include uncontracted customers who were directly assigned
-      ;(customers || []).forEach(c => {
-        if (c.trainerId === t.id) assignedCustomerIds.add(c.id)
-      })
+      // Collect unique student IDs (active contracts only; fallback to customer.trainerId only when no active contract)
+      const assignedCustomerIds = getTrainerStudentIds(t.id, customers || [], contracts || [])
 
       const systemLessons = trainerContracts.reduce((sum, c) => {
         if (c.status === 'cancelled' || c.status === 'completed' || c.status === 'expired') return sum

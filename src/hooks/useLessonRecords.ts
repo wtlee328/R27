@@ -291,7 +291,7 @@ export function useLessonRecords() {
 
             const currentRemaining = Number(cData.remainingSessions) || 0
             const newTotalRemaining = Math.max(0, currentRemaining - totalDeductedAmount)
-            const isCompleted = newTotalRemaining === 0
+            const isCompleted = newTotalRemaining === 0 && cData.status !== 'cancelled'
             transaction.update(contractRefsMap.get(cid), {
               remainingSessions: newTotalRemaining,
               groupMemberQuotas: updatedQuotas,
@@ -301,7 +301,7 @@ export function useLessonRecords() {
           } else {
             const currentRemaining = Number(cData.remainingSessions) || 0
             const newTotalRemaining = Math.max(0, currentRemaining - totalDeductedAmount)
-            const isCompleted = newTotalRemaining === 0
+            const isCompleted = newTotalRemaining === 0 && cData.status !== 'cancelled'
             transaction.update(contractRefsMap.get(cid), {
               remainingSessions: newTotalRemaining,
               status: isCompleted ? 'completed' : cData.status,
