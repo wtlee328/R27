@@ -38,6 +38,7 @@ import {
   RiAlertLine,
 } from '@remixicon/react'
 import { cn } from '@/lib/utils'
+import { findDuplicateSameDayLessons } from '@/lib/sessionUtils'
 
 interface LessonRecordWizardProps {
   open: boolean
@@ -45,6 +46,7 @@ interface LessonRecordWizardProps {
   onSubmit: (data: LessonRecordFormValues) => Promise<void>
   initialData?: LessonRecord | null
   trainerId?: string
+  existingRecords?: LessonRecord[]
 }
 
 export function LessonRecordWizard({
@@ -53,8 +55,10 @@ export function LessonRecordWizard({
   onSubmit,
   initialData,
   trainerId,
+  existingRecords = [],
 }: LessonRecordWizardProps) {
   const [loading, setLoading] = useState(false)
+  const [confirmDuplicateOverride, setConfirmDuplicateOverride] = useState(false)
   const { customers } = useCustomers()
   const { trainers } = useTrainers()
 
@@ -491,10 +495,45 @@ export function LessonRecordWizard({
     initialData,
   ])
 
-  const isValid = validationError === null
+  // Duplicate same-day lesson detection (同合約 + 同日 + 出席學員重疊，跨教練亦偵測)
+  const duplicateSameDayRecords = useMemo(() => {
+    const attendeeIds = isMultiContract
+      ? watchedAttendingIds
+      : watchedCustomerId
+        ? [watchedCustomerId]
+        : []
+    return findDuplicateSameDayLessons({
+      records: existingRecords,
+      contractId: watchedContractId,
+      sessionDate: watchedSessionDate,
+      attendeeIds,
+      excludeRecordId: initialData?.id,
+    })
+  }, [existingRecords, watchedContractId, watchedSessionDate, watchedAttendingIds, watchedCustomerId, isMultiContract, initialData?.id])
+
+  // Reset duplicate confirmation checkbox whenever target key changes
+  useEffect(() => {
+    setConfirmDuplicateOverride(false)
+  }, [watchedContractId, watchedSessionDate, watchedCustomerId, open])
+
+  // Cross-trainer substitute warning (所選授課教練與合約專屬教練不同)
+  const crossTrainerWarning = useMemo(() => {
+    if (!selectedContract || !watchedTrainerId) return null
+    const assignedTrainerId =
+      selectedContract.studentTrainers?.[watchedCustomerId] ||
+      selectedContract.trainerId
+    if (!assignedTrainerId || assignedTrainerId === watchedTrainerId) return null
+    const assignedName = trainers.find((t) => t.id === assignedTrainerId)?.name || '專屬教練'
+    const selectedName = trainers.find((t) => t.id === watchedTrainerId)?.name || '目前教練'
+    return { assignedName, selectedName }
+  }, [selectedContract, watchedTrainerId, watchedCustomerId, trainers])
+
+  const isValid =
+    validationError === null &&
+    (duplicateSameDayRecords.length === 0 || confirmDuplicateOverride)
 
   const handleSubmit = async (data: LessonRecordFormValues) => {
-    if (validationError) {
+    if (validationError || (duplicateSameDayRecords.length > 0 && !confirmDuplicateOverride)) {
       return
     }
 
@@ -1026,6 +1065,48 @@ export function LessonRecordWizard({
                 className="h-10 rounded-xl border-stone-200 bg-stone-50 focus:bg-white text-sm"
               />
             </div>
+
+            {/* ── 跨教練代課提示 ── */}
+            {crossTrainerWarning && !validationError && (
+              <div className="p-3.5 bg-amber-50 border border-amber-200/80 rounded-xl text-amber-800 text-xs flex items-start gap-2.5 animate-in fade-in duration-200">
+                <RiAlertLine className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                <span className="font-semibold leading-relaxed">
+                  跨教練代課提示：此合約專屬教練為 <strong>{crossTrainerWarning.assignedName}</strong>，目前授課教練為 <strong>{crossTrainerWarning.selectedName}</strong>，請確認未誤選教練。
+                </span>
+              </div>
+            )}
+
+            {/* ── 同日重複銷課防呆警告 ── */}
+            {duplicateSameDayRecords.length > 0 && !validationError && (
+              <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-red-800 text-xs space-y-2.5 animate-in fade-in duration-200">
+                <div className="flex items-start gap-2.5">
+                  <RiAlertLine className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                  <div className="space-y-1 leading-relaxed">
+                    <p className="font-bold text-red-900">
+                      偵測到同日重複銷課（共 {duplicateSameDayRecords.length} 筆既有紀錄）
+                    </p>
+                    {duplicateSameDayRecords.map((dup) => {
+                      const dupTrainerName =
+                        trainers.find((t) => t.id === dup.trainerId)?.name || dup.trainerName || '未知教練'
+                      return (
+                        <p key={dup.id} className="text-[11px] text-red-700">
+                          • 已有紀錄：授課教練 <strong>{dupTrainerName}</strong>（已扣 {dup.sessionAmount} 堂）
+                        </p>
+                      )
+                    })}
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 pt-1.5 border-t border-red-200/70 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={confirmDuplicateOverride}
+                    onChange={(e) => setConfirmDuplicateOverride(e.target.checked)}
+                    className="rounded border-red-300 text-red-600 focus:ring-red-500"
+                  />
+                  <span className="font-bold text-red-900">我已確認此為當日加課，並非重複銷課</span>
+                </label>
+              </div>
+            )}
 
             {/* ── 防呆提示 ── */}
             {validationError && watchedCustomerId && (

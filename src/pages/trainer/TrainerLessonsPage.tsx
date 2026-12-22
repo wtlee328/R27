@@ -40,6 +40,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { YearMonthPicker } from '@/components/shared/YearMonthPicker'
 import { cn } from '@/lib/utils'
+import { findDuplicateSameDayLessons } from '@/lib/sessionUtils'
 
 import type { Customer, Contract } from '@/types'
 // LessonRecord already imported above
@@ -644,10 +645,52 @@ export default function TrainerLessonsPage() {
 
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [confirmDuplicateOverride, setConfirmDuplicateOverride] = useState(false)
+
+  const duplicateSameDayRecords = useMemo(() => {
+    const isDual = selectedContract?.contractType === 'dual'
+    const isGroup = selectedContract?.contractType === 'group' || !!selectedContract?.groupMemberQuotas
+    let attendeeIds: string[] = []
+    if (isDual && selectedContract) {
+      attendeeIds =
+        Array.isArray(selectedContract.customerIds) && selectedContract.customerIds.length > 0
+          ? selectedContract.customerIds
+          : [selectedContract.customerId, selectedContract.sharedWithCustomerId].filter(Boolean) as string[]
+    } else if (isGroup) {
+      attendeeIds = attendingCustomerIds
+    } else if (selectedCustomerId) {
+      attendeeIds = [selectedCustomerId]
+    }
+    return findDuplicateSameDayLessons({
+      records: records || [],
+      contractId: selectedContractId,
+      sessionDate,
+      attendeeIds,
+    })
+  }, [records, selectedContract, selectedContractId, sessionDate, attendingCustomerIds, selectedCustomerId])
+
+  useEffect(() => {
+    setConfirmDuplicateOverride(false)
+  }, [selectedContractId, sessionDate, selectedCustomerId])
+
+  const crossTrainerWarning = useMemo(() => {
+    if (!selectedContract || !selectedTrainerId) return null
+    const assignedTrainerId =
+      selectedContract.studentTrainers?.[selectedCustomerId] ||
+      selectedContract.trainerId
+    if (!assignedTrainerId || assignedTrainerId === selectedTrainerId) return null
+    const assignedName = trainers.find((t) => t.id === assignedTrainerId)?.name || '專屬教練'
+    const selectedName = trainers.find((t) => t.id === selectedTrainerId)?.name || '目前教練'
+    return { assignedName, selectedName }
+  }, [selectedContract, selectedTrainerId, selectedCustomerId, trainers])
 
   const handleSubmit = async () => {
     if (!selectedCustomerId || !selectedContractId || !selectedTrainerId) {
       setSubmitError('請填寫所有必填欄位')
+      return
+    }
+    if (duplicateSameDayRecords.length > 0 && !confirmDuplicateOverride) {
+      setSubmitError('偵測到同日重複銷課，請先確認並勾選「我已確認此為當日加課，並非重複銷課」')
       return
     }
 
@@ -1686,6 +1729,48 @@ export default function TrainerLessonsPage() {
                           />
                         </div>
 
+                        {/* Cross-trainer warning */}
+                        {crossTrainerWarning && (
+                          <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2">
+                            <RiAlertLine className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                            <span>
+                              跨教練代課提示：此合約專屬教練為 <strong>{crossTrainerWarning.assignedName}</strong>，目前授課教練為 <strong>{crossTrainerWarning.selectedName}</strong>。
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Duplicate same-day warning */}
+                        {duplicateSameDayRecords.length > 0 && (
+                          <div className="text-xs text-red-800 bg-red-50 border border-red-200 rounded-xl p-3.5 space-y-2">
+                            <div className="flex items-start gap-2">
+                              <RiAlertLine className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
+                              <div className="space-y-1">
+                                <p className="font-bold text-red-900">
+                                  偵測到同日重複銷課（共 {duplicateSameDayRecords.length} 筆既有紀錄）
+                                </p>
+                                {duplicateSameDayRecords.map((dup) => {
+                                  const dupTrainerName =
+                                    trainers.find((t) => t.id === dup.trainerId)?.name || dup.trainerName || '未知教練'
+                                  return (
+                                    <p key={dup.id} className="text-[11px] text-red-700">
+                                      • 已有紀錄：授課教練 <strong>{dupTrainerName}</strong>（已扣 {dup.sessionAmount} 堂）
+                                    </p>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                            <label className="flex items-center gap-2 pt-1.5 border-t border-red-200/70 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={confirmDuplicateOverride}
+                                onChange={(e) => setConfirmDuplicateOverride(e.target.checked)}
+                                className="rounded border-red-300 text-red-600 focus:ring-red-500"
+                              />
+                              <span className="font-bold text-red-900">我已確認此為當日加課，並非重複銷課</span>
+                            </label>
+                          </div>
+                        )}
+
                         {/* Error */}
                         {submitError && (
                           <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl p-3 flex items-start gap-2">
@@ -1712,7 +1797,12 @@ export default function TrainerLessonsPage() {
                   <button
                     type="button"
                     onClick={handleSubmit}
-                    disabled={submitting || !selectedContractId || !selectedTrainerId}
+                    disabled={
+                      submitting ||
+                      !selectedContractId ||
+                      !selectedTrainerId ||
+                      (duplicateSameDayRecords.length > 0 && !confirmDuplicateOverride)
+                    }
                     className="h-10 px-8 bg-orange-500 hover:bg-orange-600 disabled:bg-stone-200 disabled:text-stone-400 text-white font-bold rounded-xl text-sm transition-all flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
                   >
                     {submitting ? (

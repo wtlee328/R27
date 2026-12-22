@@ -84,3 +84,66 @@ export function calculateCustomerHistoricalSessions(
 
   return systemSessions + Number(customer.historicalSessions || 0)
 }
+
+function toLocalYmd(val: any): string {
+  if (!val) return ''
+  if (typeof val === 'string') {
+    const m = val.match(/^(\d{4})-(\d{2})-(\d{2})/)
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`
+  }
+  const d: Date =
+    val instanceof Date
+      ? val
+      : typeof val?.toDate === 'function'
+        ? val.toDate()
+        : new Date(val)
+  if (isNaN(d.getTime())) return ''
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+/**
+ * 偵測同一合約、同一天、且出席學員有重疊的既有銷課紀錄（不論由哪位教練建立）。
+ * 共享合約不同成員同天各自上課不會誤報；同合約同學員（含團體/雙人合約）同天重複銷課會被即時攔截。
+ */
+export function findDuplicateSameDayLessons(params: {
+  records: LessonRecord[]
+  contractId: string
+  sessionDate: any
+  attendeeIds: string[]
+  excludeRecordId?: string
+}): LessonRecord[] {
+  const { records, contractId, sessionDate, attendeeIds, excludeRecordId } = params
+  if (!contractId || !sessionDate || !Array.isArray(records) || records.length === 0) {
+    return []
+  }
+  const targetYmd = toLocalYmd(sessionDate)
+  if (!targetYmd) return []
+
+  const attendeeSet = new Set(attendeeIds.filter(Boolean))
+
+  return records.filter((r) => {
+    if (excludeRecordId && r.id === excludeRecordId) return false
+    const recordContracts = new Set<string>()
+    if (r.contractId) recordContracts.add(r.contractId)
+    if (Array.isArray(r.deductions)) {
+      r.deductions.forEach((d) => {
+        if (d.contractId) recordContracts.add(d.contractId)
+      })
+    }
+    if (!recordContracts.has(contractId)) return false
+
+    if (toLocalYmd(r.sessionDate || (r as any).date) !== targetYmd) return false
+
+    if (attendeeSet.size === 0) return true
+    const recAttendees =
+      Array.isArray(r.attendingCustomerIds) && r.attendingCustomerIds.length > 0
+        ? r.attendingCustomerIds
+        : r.customerId
+          ? [r.customerId]
+          : []
+    return recAttendees.some((id) => attendeeSet.has(id))
+  })
+}
