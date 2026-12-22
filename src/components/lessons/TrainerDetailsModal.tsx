@@ -10,6 +10,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
 import { format } from 'date-fns'
 import { ensureDate } from '../../lib/utils'
 import { calculateCustomerLessonSessions } from '../../lib/sessionUtils'
+import {
+  getTrainerContractsForStudent,
+  getTrainerStudentIds,
+  isTrainerAssignedToContract,
+} from '../../lib/trainerUtils'
 import type { Customer, Contract, LessonRecord, Trainer } from '../../types'
 import { 
   RiGroupLine, 
@@ -92,44 +97,18 @@ export function TrainerDetailsModal({
   // Breakdown expandable state ('period' | 'cumulative' | 'remaining' | null)
   const [expandedMetric, setExpandedMetric] = useState<'period' | 'cumulative' | 'remaining' | null>(null)
 
-  // Contracts belonging to this trainer (primary, secondary, or designated in studentTrainers)
+  // Contracts belonging to this trainer (strictly based on per-member assigned trainer)
   const trainerContracts = useMemo(() => {
     if (!trainer) return []
-    return contracts.filter(c =>
-      c.trainerId === trainer.id ||
-      c.secondaryTrainerId === trainer.id ||
-      (c.studentTrainers && Object.values(c.studentTrainers).includes(trainer.id))
-    )
+    return contracts.filter(c => isTrainerAssignedToContract(c, trainer.id))
   }, [contracts, trainer])
 
-  // Get assigned students for this trainer (Contract-driven: any customer in trainer's contracts)
+  // Get assigned students for this trainer (active contracts only; fallback to customer.trainerId only when no active contract)
   const trainerStudents = useMemo(() => {
     if (!trainer) return []
-    const studentIdSet = new Set<string>()
-
-    trainerContracts.forEach(con => {
-      const memberIds = con.customerIds && con.customerIds.length > 0
-        ? con.customerIds
-        : [con.customerId, con.primaryCustomerId, con.sharedWithCustomerId, con.partnerId].filter(Boolean) as string[]
-
-      memberIds.forEach(mId => {
-        const designatedTrainer = con.studentTrainers?.[mId] ||
-          (con.contractType === 'dual' && mId !== (con.customerId || con.primaryCustomerId) && con.secondaryTrainerId
-            ? con.secondaryTrainerId
-            : con.trainerId)
-        if (designatedTrainer === trainer.id || con.trainerId === trainer.id || con.secondaryTrainerId === trainer.id) {
-          studentIdSet.add(mId)
-        }
-      })
-    })
-
-    // Also include uncontracted students who were assigned to this trainer
-    customers.forEach(c => {
-      if (c.trainerId === trainer.id) studentIdSet.add(c.id)
-    })
-
+    const studentIdSet = getTrainerStudentIds(trainer.id, customers, contracts)
     return customers.filter(c => studentIdSet.has(c.id))
-  }, [customers, trainer, trainerContracts])
+  }, [customers, contracts, trainer])
 
   const trainerStudentIds = useMemo(() => {
     return trainerStudents.map(c => c.id)
@@ -290,14 +269,9 @@ export function TrainerDetailsModal({
 
   if (!trainer) return null
 
-  // Helper to get contracts for a specific student
+  // Helper to get contracts between this student and this trainer only
   const getStudentContracts = (studentId: string) => {
-    return contracts.filter(con => 
-      (con.customerIds && con.customerIds.includes(studentId)) || 
-      con.customerId === studentId ||
-      con.primaryCustomerId === studentId ||
-      con.sharedWithCustomerId === studentId
-    )
+    return getTrainerContractsForStudent(trainer.id, studentId, contracts)
   }
 
   return (
