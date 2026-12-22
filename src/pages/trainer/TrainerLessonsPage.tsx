@@ -41,6 +41,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { YearMonthPicker } from '@/components/shared/YearMonthPicker'
 import { cn } from '@/lib/utils'
 import { findDuplicateSameDayLessons } from '@/lib/sessionUtils'
+import {
+  getAssignedTrainerForContractMember,
+  getContractMemberIds,
+  getTrainerStudentIds,
+  isActiveContract,
+  isTrainerAssignedToContract,
+} from '@/lib/trainerUtils'
 
 import type { Customer, Contract } from '@/types'
 // LessonRecord already imported above
@@ -178,14 +185,10 @@ export default function TrainerLessonsPage() {
     }, 0)
   }, [myRecords, metricsYear])
 
-  // Filter all contracts where current trainer is assigned
+  // Filter all contracts where current trainer is assigned to at least one member
   const myTrainerContracts = useMemo(() => {
     if (!currentTrainerId) return []
-    return venueContracts.filter(c => 
-      c.trainerId === currentTrainerId || 
-      c.secondaryTrainerId === currentTrainerId ||
-      (c.studentTrainers && Object.values(c.studentTrainers).includes(currentTrainerId))
-    )
+    return venueContracts.filter(c => isTrainerAssignedToContract(c, currentTrainerId))
   }, [venueContracts, currentTrainerId])
 
   // 3. Total remaining sessions across trainer's contracts
@@ -503,45 +506,24 @@ export default function TrainerLessonsPage() {
   // Filter customers that belong to current trainer for regular mode
   const myCustomers = useMemo(() => {
     if (!currentTrainerId) return customers
-    return customers.filter(cust => {
-      // 1. Primary assigned trainer is current trainer
-      if (cust.trainerId === currentTrainerId) return true
-      // 2. Or has a contract where current trainer is primary, secondary, or designated in studentTrainers
-      return venueContracts.some(con =>
-        (con.customerId === cust.id || con.sharedWithCustomerId === cust.id || (con.customerIds && con.customerIds.includes(cust.id))) &&
-        (con.trainerId === currentTrainerId || con.secondaryTrainerId === currentTrainerId || (con.studentTrainers && con.studentTrainers[cust.id] === currentTrainerId))
-      )
-    })
+    const studentIdSet = getTrainerStudentIds(currentTrainerId, customers, venueContracts)
+    return customers.filter(cust => studentIdSet.has(cust.id))
   }, [customers, venueContracts, currentTrainerId])
 
-  // Customer IDs for a specific substituted trainer
+  // Customer IDs for a specific substituted trainer (strictly per-member assigned trainer on active contracts)
   const substitutedTrainerCustomerIds = useMemo(() => {
     if (!selectedSubstitutedTrainerId) return new Set<string>()
     const set = new Set<string>()
     venueContracts.forEach((c) => {
-      const isSubscribedTrainer = c.trainerId === selectedSubstitutedTrainerId ||
-        c.secondaryTrainerId === selectedSubstitutedTrainerId ||
-        (c.studentTrainers && Object.values(c.studentTrainers).includes(selectedSubstitutedTrainerId))
-
-      if (isSubscribedTrainer && c.remainingSessions > 0) {
-        if (c.customerId) set.add(c.customerId)
-        if (c.customerIds && Array.isArray(c.customerIds)) {
-          c.customerIds.forEach((id) => set.add(id))
+      if (!isActiveContract(c) || Number(c.remainingSessions || 0) <= 0) return
+      getContractMemberIds(c).forEach((mId) => {
+        if (getAssignedTrainerForContractMember(c, mId) === selectedSubstitutedTrainerId) {
+          set.add(mId)
         }
-        if (c.sharedWithCustomerId) set.add(c.sharedWithCustomerId)
-      }
-    })
-    // Also include customers assigned to this trainer who have active remaining contracts
-    customers.forEach((c) => {
-      if (c.trainerId === selectedSubstitutedTrainerId) {
-        const info = customerContractMap.get(c.id)
-        if (info && info.remainingTotal > 0) {
-          set.add(c.id)
-        }
-      }
+      })
     })
     return set
-  }, [venueContracts, customers, selectedSubstitutedTrainerId, customerContractMap])
+  }, [venueContracts, selectedSubstitutedTrainerId])
 
   // Filter and sort customers (Contract students prioritized!)
   const filteredAndSortedCustomers = useMemo(() => {
