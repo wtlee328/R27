@@ -529,10 +529,12 @@ export function CustomerContractModal({
         }
       })
 
-      const finalPrimaryTrainer = editTrainerId || updatedStudentTrainers[primaryMember.id] || contract.trainerId
-      const finalSecondaryTrainer = partnerMember
-        ? (editSecondaryTrainerId || updatedStudentTrainers[partnerMember.id] || finalPrimaryTrainer)
-        : (editSecondaryTrainerId || null)
+      const finalPrimaryTrainer = updatedStudentTrainers[primaryMember.id] || editTrainerId || contract.trainerId
+      const finalSecondaryTrainer = contract.contractType === 'single'
+        ? null
+        : partnerMember
+          ? (updatedStudentTrainers[partnerMember.id] || editSecondaryTrainerId || finalPrimaryTrainer)
+          : null
 
       updateData.trainerId = finalPrimaryTrainer
       updateData.secondaryTrainerId = finalSecondaryTrainer

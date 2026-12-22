@@ -476,7 +476,20 @@ export function useCustomers() {
         paidDate: ins.paidDate ? Timestamp.fromDate(ensureDate(ins.paidDate)) : null,
       })),
       trainerId: data.trainerId || user.uid,
-      secondaryTrainerId: data.secondaryTrainerId || null,
+      secondaryTrainerId: isDual ? (data.secondaryTrainerId || null) : null,
+      studentTrainers: {
+        ...((cleanData as any).studentTrainers || {}),
+        ...(isDual && partnerId
+          ? {
+              [customerId]: ((cleanData as any).studentTrainers?.[customerId]) || data.trainerId || user.uid,
+              [partnerId]: ((cleanData as any).studentTrainers?.[partnerId]) || data.secondaryTrainerId || data.trainerId || selectedTrainerId || user.uid,
+            }
+          : !isShared && !isGroup
+            ? {
+                [customerId]: ((cleanData as any).studentTrainers?.[customerId]) || data.trainerId || user.uid,
+              }
+            : {}),
+      },
       centerId,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
